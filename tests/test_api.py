@@ -238,3 +238,28 @@ def test_all_seven_level_maps_are_valid_and_reachable():
             ch = rows[pr][pc]
             assert ch != "#", f"Level {lvl_num} prop at ({pc},{pr}) is inside solid wall '#'"
             assert (pc, pr) in visited, f"Level {lvl_num} prop at ({pc},{pr}) unreachable!"
+
+
+def test_vercel_database_url_resolution_and_pyproject(monkeypatch):
+    import tomllib
+    from backend.config import resolve_database_url
+
+    pyproject = tomllib.loads(
+        (Path(__file__).resolve().parent.parent / "pyproject.toml").read_text(encoding="utf-8")
+    )
+    assert pyproject["tool"]["vercel"]["entrypoint"] == "backend.main:app"
+
+    # Simulate Vercel serverless without external DB -> safe /tmp SQLite fallback
+    monkeypatch.delenv("SHADOW_ESCAPE_DB_URL", raising=False)
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.delenv("POSTGRES_URL", raising=False)
+    monkeypatch.setenv("VERCEL", "1")
+    url, is_ephemeral = resolve_database_url()
+    assert url == "sqlite:////tmp/shadow_escape.db"
+    assert is_ephemeral is True
+
+    # Simulate Neon / Vercel Marketplace Postgres URL normalization
+    monkeypatch.setenv("DATABASE_URL", "postgres://user:pass@ep-host.neon.tech/neondb?sslmode=require")
+    pg_url, pg_ephemeral = resolve_database_url()
+    assert pg_url.startswith("postgresql+psycopg://")
+    assert pg_ephemeral is False

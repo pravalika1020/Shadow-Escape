@@ -9,16 +9,40 @@ from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BASE_DIR / "data"
-DATA_DIR.mkdir(parents=True, exist_ok=True)
 
-DATABASE_URL = os.environ.get(
-    "SHADOW_ESCAPE_DB_URL",
-    f"sqlite:///{(DATA_DIR / 'shadow_escape.db').as_posix()}",
-)
 
-SECRET_KEY = os.environ.get(
-    "SHADOW_ESCAPE_SECRET",
-    "shadow-escape-forbidden-world-local-dev-secret-2026",
+def resolve_database_url() -> tuple[str, bool]:
+    """Resolve database URL from env vars with safe Vercel and local SQLite fallbacks.
+
+    Returns (database_url, is_ephemeral_sqlite).
+    """
+    raw = (
+        os.environ.get("SHADOW_ESCAPE_DB_URL")
+        or os.environ.get("DATABASE_URL")
+        or os.environ.get("POSTGRES_URL")
+    )
+    if raw:
+        url = raw.strip()
+        if url.startswith("postgres://"):
+            url = "postgresql+psycopg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://") and "+psycopg" not in url:
+            url = "postgresql+psycopg://" + url[len("postgresql://"):]
+        return url, False
+
+    if os.environ.get("VERCEL"):
+        # Vercel serverless functions have a read-only code directory; /tmp is writable (ephemeral)
+        return "sqlite:////tmp/shadow_escape.db", True
+
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    return f"sqlite:///{(DATA_DIR / 'shadow_escape.db').as_posix()}", False
+
+
+DATABASE_URL, IS_EPHEMERAL_SQLITE = resolve_database_url()
+
+SECRET_KEY = (
+    os.environ.get("SHADOW_ESCAPE_SECRET")
+    or os.environ.get("SECRET_KEY")
+    or "shadow-escape-forbidden-world-local-dev-secret-2026"
 )
 TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 14  # 14 days
 

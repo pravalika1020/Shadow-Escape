@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from backend.models import Achievement, Level
@@ -249,4 +250,8 @@ def seed_database(db: Session) -> None:
             for key, val in item.items():
                 setattr(ach, key, val)
 
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Another cold-starting serverless instance seeded concurrently
+        db.rollback()

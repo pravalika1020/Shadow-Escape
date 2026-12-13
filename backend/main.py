@@ -7,7 +7,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -22,7 +22,9 @@ from backend.auth import (
 )
 from backend.config import (
     CHARACTERS,
+    DATABASE_URL,
     DIFFICULTY_MODIFIERS,
+    IS_EPHEMERAL_SQLITE,
     OUTFITS,
     compute_player_level,
     current_week_key,
@@ -30,7 +32,7 @@ from backend.config import (
     get_daily_challenge,
     xp_for_level,
 )
-from backend.database import SessionLocal, get_db, init_db
+from backend.database import ensure_db_ready, get_db
 from backend.models import (
     Achievement,
     GameProgress,
@@ -49,16 +51,13 @@ from backend.schemas import (
     SaveProgressRequest,
     UpgradeGuestRequest,
 )
-from backend.seed import seed_database
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    init_db()
-    with SessionLocal() as db:
-        seed_database(db)
+    ensure_db_ready()
     yield
 
 
@@ -243,7 +242,14 @@ def _create_user_records(
 
 @app.get("/api/health")
 def health_check():
-    return {"status": "ok", "game": "SHADOW ESCAPE - THE FORBIDDEN WORLD"}
+    ensure_db_ready()
+    db_backend = "sqlite" if DATABASE_URL.startswith("sqlite") else "postgresql"
+    return {
+        "status": "ok",
+        "game": "SHADOW ESCAPE - THE FORBIDDEN WORLD",
+        "database_backend": db_backend,
+        "ephemeral_storage": IS_EPHEMERAL_SQLITE,
+    }
 
 
 @app.post("/api/auth/register", status_code=status.HTTP_201_CREATED)
@@ -747,3 +753,8 @@ app.mount("/js", StaticFiles(directory=str(FRONTEND_DIR / "js")), name="js")
 @app.get("/")
 def serve_index():
     return FileResponse(FRONTEND_DIR / "index.html")
+
+
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return Response(status_code=204)

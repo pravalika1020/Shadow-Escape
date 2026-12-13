@@ -37,5 +37,20 @@ Then open [http://127.0.0.1:8000](http://127.0.0.1:8000) in your browser.
 ## Running Tests
 
 ```powershell
-.\.venv\Scripts\pytest.exe -v
+.\.venv\Scripts\python.exe -m pytest -v
 ```
+
+## Deploying on Vercel
+
+This repository is configured for Vercel's native FastAPI runtime via [`pyproject.toml`](pyproject.toml):
+
+```toml
+[tool.vercel]
+entrypoint = "backend.main:app"
+```
+
+### Environment Variables (Vercel Project Settings)
+
+- `SHADOW_ESCAPE_SECRET` *(recommended)*: Random secret string used to sign authentication tokens.
+- `DATABASE_URL` *(recommended for persistent storage)*: PostgreSQL connection string (for example, **Neon Postgres** via Vercel Marketplace).
+  - If `DATABASE_URL` is not set on Vercel, the app falls back to `/tmp/shadow_escape.db` so serverless functions run without read-only filesystem errors, though `/tmp` data is ephemeral across cold starts and instances.
